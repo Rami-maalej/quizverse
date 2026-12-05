@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { io } from 'socket.io-client'
 import type { GameState, Mode, Question } from './types'
 
-const DEFAULT_HOST = 'http://192.168.0.117:4000'
+const DEFAULT_HOST = 'http://192.168.0.143:4000'
 
 export function apiBase(): string {
   return DEFAULT_HOST
