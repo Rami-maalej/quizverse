@@ -1,0 +1,110 @@
+import { useEffect, useRef, useState } from 'react'
+import { io } from 'socket.io-client'
+import type { GameState, Mode, Question } from './types'
+
+export const socket = typeof window === 'undefined' ? (null as never) : io()
+const KEY = 'qv_session'
+const PROF_KEY = 'qv_professor'
+const AVATAR_KEY = 'qv_avatar'
+
+export function loadAvatar(): number {
+  if (typeof localStorage === 'undefined') return 0
+  try {
+    const n = Number(localStorage.getItem(AVATAR_KEY))
+    return Number.isInteger(n) && n >= 0 && n < 20 ? n : 0
+  } catch { return 0 }
+}
+export function saveAvatar(id: number): void {
+  if (typeof localStorage === 'undefined') return
+  try { localStorage.setItem(AVATAR_KEY, String(id)) } catch { /* storage disabled */ }
+}
+
+export function loadProfessor(): string {
+  if (typeof localStorage === 'undefined') return ''
+  try { return localStorage.getItem(PROF_KEY) ?? '' } catch { return '' }
+}
+export function saveProfessor(name: string): void {
+  if (typeof localStorage === 'undefined') return
+  try { localStorage.setItem(PROF_KEY, name) } catch { /* storage disabled */ }
+}
+export function downloadCsv(filename: string, text: string): void {
+  if (typeof document === 'undefined') return
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+export function pinFromQr(text: string): string | null {
+  const url = text.match(/[?&]pin=(\d{6})\b/)
+  if (url) return url[1]
+  const bare = text.match(/\b(\d{6})\b/)
+  return bare ? bare[1] : null
+}
+
+export async function parseCsvPreview(csv: string): Promise<{ title: string; mode: Mode; questions: Question[] }> {
+  const r = await api<{ quiz: { title: string; mode: Mode; questions: Question[] } }>('/api/quizzes/import', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csv }),
+  })
+  return r.quiz
+}
+
+type Session = { role: 'host' | 'player'; pin: string; token: string }
+export const loadSession = (): Session | null => {
+  try { return JSON.parse(localStorage.getItem(KEY) || 'null') } catch { return null }
+}
+export const saveSession = (s: Session) => localStorage.setItem(KEY, JSON.stringify(s))
+export const clearSession = () => localStorage.removeItem(KEY)
+
+export function useGame(role: 'host' | 'player') {
+  const [state, setState] = useState<GameState | null>(null)
+  const [online, setOnline] = useState(socket.connected)
+  const offset = useRef(0)
+  useEffect(() => {
+    const resume = () => {
+      setOnline(true)
+      const s = loadSession()
+      if (s?.role === role) socket.emit('resume', s, (r: { error?: string } | undefined) => {
+        if (r?.error) { clearSession(); setState(null) }
+      })
+    }
+    const onState = (s: GameState) => { offset.current = s.now - Date.now(); setState(s) }
+    const onDisconnect = () => setOnline(false)
+    socket.on('connect', resume)
+    socket.on('disconnect', onDisconnect)
+    socket.on('state', onState)
+    if (socket.connected) resume()
+    return () => {
+      socket.off('connect', resume)
+      socket.off('disconnect', onDisconnect)
+      socket.off('state', onState)
+    }
+  }, [role])
+  return { state, online, offset, setState }
+}
+
+export function useCountdown(endsAt: number | undefined, offset: React.MutableRefObject<number>) {
+  const [t, setT] = useState(0)
+  useEffect(() => {
+    if (!endsAt) { setT(0); return }
+    const tick = () => setT(Math.max(0, Math.ceil((endsAt - (Date.now() + offset.current)) / 1000)))
+    tick()
+    const id = setInterval(tick, 250)
+    return () => clearInterval(id)
+  }, [endsAt, offset])
+  return t
+}
+
+export async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, init)
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}))
+    const error = (body as { error?: unknown }).error
+    const message = typeof error === 'string' ? error
+      : error && typeof error === 'object' ? JSON.stringify(error)
+      : `Request failed (${r.status})`
+    throw new Error(message)
+  }
+  return r.json() as Promise<T>
+}

@@ -1,0 +1,12 @@
+node_modules
+dist
+*.db
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+android/captures/
+.superpowers/
+.playwright-mcp/
+*.log
+.DS_Store

@@ -1,0 +1,24 @@
+@tailwind base; @tailwind components; @tailwind utilities;
+
+html,body,#root{height:100%}
+body{margin:0;color:#fff;background:#46178f;background-image:radial-gradient(circle at 12% 18%,rgba(255,255,255,.07),transparent 32%),radial-gradient(circle at 88% 78%,rgba(0,0,0,.16),transparent 38%);font-family:Montserrat,"Avenir Next","Trebuchet MS",ui-rounded,system-ui,sans-serif;overscroll-behavior:none}
+button,input,select{touch-action:manipulation}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+@keyframes qv-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7%)}}
+@keyframes qv-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
+@keyframes qv-win{0%,100%{transform:translateY(0) rotate(0)}35%{transform:translateY(-22%) rotate(-10deg)}65%{transform:translateY(-10%) rotate(10deg)}}
+.qv-avatar{display:inline-flex;line-height:0;transform-origin:center bottom}
+.qv-avatar--idle{animation:qv-bob 2.4s ease-in-out infinite}
+.qv-avatar--win{animation:qv-win .6s ease-in-out 2}
+.qv-avatar-eye{transform-origin:center;animation:qv-blink 4.5s steps(1,end) infinite}
+
+@layer components {
+  .qv-card{@apply w-full rounded-[28px] bg-paper p-6 text-ink shadow-[0_16px_0_rgba(0,0,0,.22)] sm:p-9}
+  .qv-btn{@apply inline-flex items-center justify-center gap-2 rounded-full bg-square px-8 py-4 text-lg font-extrabold text-white shadow-[0_7px_0_rgba(0,0,0,.25)] transition active:translate-y-[5px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-40 disabled:active:translate-y-0}
+  .qv-btn-white{@apply bg-paper text-stage}
+  .qv-btn-ghost{@apply bg-white/15 text-white shadow-none}
+  .qv-input{@apply w-full rounded-2xl border-[3px] border-silver bg-paper px-5 py-3 text-lg font-bold text-ink outline-none placeholder:font-semibold placeholder:text-ink/35 focus:border-stage}
+  .qv-label{@apply mb-2 block text-sm font-extrabold uppercase tracking-widest text-ink/55}
+}

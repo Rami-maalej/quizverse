@@ -1,0 +1,61 @@
+# Quizverse 3D
+
+LAN multiplayer quiz. Needs Node 22.13+ (uses the built-in node:sqlite, no native modules to compile).
+
+## Run
+
+    npm install
+    npm run go          # build + start (single command)
+
+Then open http://localhost:3000/host on the host computer. The lobby shows the LAN
+address, PIN and a QR code. Players scan it or open http://<host-ip>:3000/join.
+
+Other scripts: `npm run dev` (Vite on :5173 + API on :3000, both LAN-reachable),
+`npm run build`, `npm start`, `npm test`. Change the port with `PORT=4000 npm start`.
+
+## Firewall
+
+- Windows: allow Node.js on Private networks when prompted, or run
+  `netsh advfirewall firewall add rule name="Quizverse" dir=in action=allow protocol=TCP localport=3000`
+- macOS: System Settings > Network > Firewall > allow incoming for Node.
+- Linux (ufw): `sudo ufw allow 3000/tcp`
+
+If devices can't connect: confirm they're on the same network. Guest Wi-Fi and
+"AP/client isolation" block device-to-device traffic. The server is not exposed to
+the internet unless you forward a port on your router (don't).
+
+## Professor workspace
+
+The host page has a **Professor** field (saved locally in the browser). Quizzes you
+create are tagged with that name; quizzes with no name stay visible to everyone.
+There are no accounts — this is a local label, not security.
+
+The quiz editor supports:
+
+- **Question types:** Quiz (multiple choice), True / false, Poll (no correct answer,
+  no points), and Type answer (case-insensitive exact match).
+- **Points:** 0 / 1000 / 2000 per question. Classic mode adds a speed bonus and a
+  streak bonus; Accuracy mode awards the full point value.
+- **Timer:** per-question on/off, with 10–60 second limits when on.
+- **Question bank:** save a question to the bank and reuse it in other quizzes.
+- **Spreadsheet:** choose a `.csv` file or paste CSV, then **Import CSV** — imported
+  questions appear as editable cards in the editor (one by one) and are saved with the quiz.
+  Both Quizverse's own header (`question,option1,...,correct,seconds,points,type,typedAnswer`)
+  and Kahoot's spreadsheet format work, e.g.:
+  `Question,Answer 1,Answer 2,Answer 3,Answer 4,Time limit (sec),Correct answer(s)`
+  where the last column is the 1-based answer position (or the answer text). Headerless
+  rows like `Question?,a,b,c,d,20,2` work too. **Export CSV** works on saved or unsaved quizzes.
+
+## Reports
+
+Every finished game stores one answer row per player per question in `quizverse.db`.
+Open **Reports** on the host page to pick a PIN, inspect the per-question breakdown,
+and download the report as CSV (`GET /api/reports.csv?pin=...`). Reports survive
+server restarts because they live in SQLite, not in game memory.
+
+## Add a quiz via API
+
+    curl -X POST http://localhost:3000/api/quizzes -H 'Content-Type: application/json' -d '{"title":"My quiz","questions":[{"text":"2+2?","options":["3","4"],"correct":1,"limit":15}]}'
+
+Data lives in `quizverse.db` (SQLite). Final scores are saved to the `results` table,
+per-question answers to `answers`, and reusable questions to `question_bank`.
