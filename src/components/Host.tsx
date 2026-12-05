@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { QRCodeSVG } from 'qrcode.react'
 import { Crown, Pencil, Play as PlayIcon, Plus, SkipForward, Trash2, Trophy, Users, Wifi, WifiOff } from 'lucide-react'
-import { api, clearSession, loadProfessor, saveProfessor, saveSession, socket, useCountdown, useGame } from '../lib'
+import { api, apiBase, clearSession, loadProfessor, saveProfessor, saveSession, socket, useCountdown, useGame } from '../lib'
 import { AnswerCard, Btn, Leaderboard, Podium, Shell, TimerBar } from './ui'
 import { QuizEditor } from './QuizEditor'
 import { Reports } from './Reports'
@@ -26,7 +26,14 @@ export function Host() {
   }, [])
 
   const port = location.port ? `:${location.port}` : ''
-  const base = ips.length ? `http://${ips[0]}${port}` : location.origin
+  const base = ((): string => {
+    try {
+      const b = apiBase().replace(/\/+$/, '') || location.origin
+      const u = new URL(b)
+      if (['localhost', '127.0.0.1'].includes(u.hostname) && ips.length) return `http://${ips[0]}${port || u.port?.replace(/^/, ':') || ''}`
+      return b
+    } catch { return location.origin }
+  })()
   const create = (quizId: number) => socket.emit('host:create', { quizId }, (r: { error?: string; pin?: string; token?: string }) => {
     if (!r.error && r.pin && r.token) saveSession({ role: 'host', pin: r.pin, token: r.token })
   })
@@ -89,6 +96,7 @@ export function Host() {
               <div className="qv-card text-center">
                 <span className="text-sm font-extrabold uppercase tracking-widest text-ink/50">Join at</span>
                 <p className="break-all text-lg font-black text-stage">{base}/join</p>
+                <p className="text-xs font-semibold text-ink/50">Same Wi-Fi required — keep this app open while hosting.</p>
                 <span className="mt-7 block text-sm font-extrabold uppercase tracking-widest text-ink/50">Game PIN</span>
                 <p className="my-2 text-6xl font-black tracking-[0.18em] sm:text-7xl">{s.pin}</p>
                 <div className="mx-auto mt-4 inline-block rounded-2xl bg-white p-3 ring-2 ring-silver"><QRCodeSVG value={`${base}/join?pin=${s.pin}`} size={180} /></div>

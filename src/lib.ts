@@ -2,13 +2,26 @@ import { useEffect, useRef, useState } from 'react'
 import { io } from 'socket.io-client'
 import type { GameState, Mode, Question } from './types'
 
+const HOST_KEY = 'qv_host'
 const DEFAULT_HOST = 'http://192.168.0.143:4000'
 
+export function loadHost(): string {
+  try { return localStorage.getItem(HOST_KEY)?.trim() || DEFAULT_HOST } catch { return DEFAULT_HOST }
+}
+export function saveHost(value: string): void {
+  try { localStorage.setItem(HOST_KEY, value.trim()) } catch { /* storage disabled */ }
+}
+export function hostFromUrl(url: string): string {
+  try {
+    const u = new URL(url, 'http://localhost')
+    return `${u.protocol}//${u.host}`
+  } catch { return DEFAULT_HOST }
+}
 export function apiBase(): string {
-  return DEFAULT_HOST
+  return loadHost().replace(/\/+$/, '')
 }
 
-export const socket = typeof window === 'undefined' ? (null as never) : io(apiBase() || undefined)
+export const socket = typeof window === 'undefined' ? (null as never) : io(apiBase(), { transports: ['websocket'] })
 const KEY = 'qv_session'
 const PROF_KEY = 'qv_professor'
 const AVATAR_KEY = 'qv_avatar'
@@ -49,11 +62,21 @@ export function pinFromQr(text: string): string | null {
   return bare ? bare[1] : null
 }
 
+export function hostFromQr(text: string): string | null {
+  const m = text.match(/https?:\/\/[^\s"'?]+:\d+/)
+  return m ? m[0] : null
+}
+
 export async function parseCsvPreview(csv: string): Promise<{ title: string; mode: Mode; questions: Question[] }> {
-  const r = await api<{ quiz: { title: string; mode: Mode; questions: Question[] } }>('/api/quizzes/import', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csv }),
-  })
-  return r.quiz
+  try {
+    const r = await api<{ quiz: { title: string; mode: Mode; questions: Question[] } }>('/api/quizzes/import', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csv }),
+    })
+    return r.quiz
+  } catch {
+    const { parseCsvPreviewLocal } = await import('./localCsv.ts')
+    return parseCsvPreviewLocal(csv)
+  }
 }
 
 type Session = { role: 'host' | 'player'; pin: string; token: string }

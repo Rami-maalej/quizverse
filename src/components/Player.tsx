@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, Check, Clock, Crown, X } from 'lucide-react'
-import { clearSession, loadAvatar, pinFromQr, saveAvatar, saveSession, socket, useCountdown, useGame } from '../lib'
+import { clearSession, hostFromQr, loadAvatar, pinFromQr, saveAvatar, saveHost, saveSession, socket, useCountdown, useGame } from '../lib'
 import { AVATARS, PixelAvatar } from '../avatars'
 import { Btn, Leaderboard, PlayerAnswerButton, Podium, Shell, TimerBar } from './ui'
 import type { GameState } from '../types'
@@ -8,6 +8,10 @@ import type { GameState } from '../types'
 export function Join() {
   const { state, online } = useGame('player')
   const [pin, setPin] = useState(new URLSearchParams(location.search).get('pin') ?? '')
+  useEffect(() => {
+    const h = new URLSearchParams(location.search).get('host')
+    if (h) saveHost(h)
+  }, [])
   const [name, setName] = useState('')
   const [avatar, setAvatar] = useState(loadAvatar)
   const [err, setErr] = useState('')
@@ -50,6 +54,8 @@ export function Join() {
           const codes = await detector.detect(videoRef.current)
           for (const code of codes) {
             const found = pinFromQr(code.rawValue)
+            const host = hostFromQr(code.rawValue)
+            if (host) saveHost(host)
             if (found) { setPin(found); setErr(''); stopScan(); return }
           }
         } catch { /* keep scanning */ }
