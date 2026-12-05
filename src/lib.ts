@@ -2,19 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { io } from 'socket.io-client'
 import type { GameState, Mode, Question } from './types'
 
-const HOST_KEY = 'qv_host'
-const DEFAULT_HOST = String((import.meta as unknown as { env?: { VITE_QUIZ_HOST?: string } }).env?.VITE_QUIZ_HOST ?? '')
+const DEFAULT_HOST = 'http://192.168.0.117:4000'
 
-export function loadHost(): string {
-  try { return localStorage.getItem(HOST_KEY) ?? DEFAULT_HOST } catch { return DEFAULT_HOST }
-}
-export function saveHost(value: string): void {
-  try { localStorage.setItem(HOST_KEY, value.trim()) } catch { /* storage disabled */ }
-}
 export function apiBase(): string {
-  const host = loadHost().trim().replace(/\/+$/, '')
-  if (!host) return ''
-  return host.includes('://') ? host : `http://${host}`
+  return DEFAULT_HOST
 }
 
 export const socket = typeof window === 'undefined' ? (null as never) : io(apiBase() || undefined)
