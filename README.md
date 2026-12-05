@@ -2,6 +2,19 @@
 
 LAN multiplayer quiz. Needs Node 22.13+ (uses the built-in node:sqlite, no native modules to compile).
 
+## Screenshots
+
+| Home | Host quiz library |
+| --- | --- |
+| ![Quizverse home](docs/screenshots/01-home.png) | ![Host quiz library](docs/screenshots/02-host-quizzes.png) |
+
+| Join (pick an avatar, scan QR) | Reports |
+| --- | --- |
+| ![Join screen](docs/screenshots/03-join-avatars.png) | ![Game reports](docs/screenshots/05-reports.png) |
+
+**CSV import** — a Kahoot spreadsheet becomes editable question cards instantly:
+![CSV import editor](docs/screenshots/04-csv-import-editor.png)
+
 ## Run
 
     npm install
