@@ -2,7 +2,22 @@ import { useEffect, useRef, useState } from 'react'
 import { io } from 'socket.io-client'
 import type { GameState, Mode, Question } from './types'
 
-export const socket = typeof window === 'undefined' ? (null as never) : io()
+const HOST_KEY = 'qv_host'
+const DEFAULT_HOST = String((import.meta as unknown as { env?: { VITE_QUIZ_HOST?: string } }).env?.VITE_QUIZ_HOST ?? '')
+
+export function loadHost(): string {
+  try { return localStorage.getItem(HOST_KEY) ?? DEFAULT_HOST } catch { return DEFAULT_HOST }
+}
+export function saveHost(value: string): void {
+  try { localStorage.setItem(HOST_KEY, value.trim()) } catch { /* storage disabled */ }
+}
+export function apiBase(): string {
+  const host = loadHost().trim().replace(/\/+$/, '')
+  if (!host) return ''
+  return host.includes('://') ? host : `http://${host}`
+}
+
+export const socket = typeof window === 'undefined' ? (null as never) : io(apiBase() || undefined)
 const KEY = 'qv_session'
 const PROF_KEY = 'qv_professor'
 const AVATAR_KEY = 'qv_avatar'
@@ -97,7 +112,7 @@ export function useCountdown(endsAt: number | undefined, offset: React.MutableRe
 }
 
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, init)
+  const r = await fetch(apiBase() + url, init)
   if (!r.ok) {
     const body = await r.json().catch(() => ({}))
     const error = (body as { error?: unknown }).error
