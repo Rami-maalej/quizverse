@@ -4,6 +4,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -37,7 +38,11 @@ import fi.iki.elonen.NanoHTTPD;
  */
 public class QuizServer extends NanoHTTPD {
 
+    /** Serves the static web app (APK assets or dist folder) so browsers can join. */
+    public interface AssetProvider { byte[] read(String relPath); }
+
     private final File dbFile;
+    private final AssetProvider assets;
     private final Object lock = new Object();
     private final Map<String, Game> games = new HashMap<>();
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
@@ -66,8 +71,13 @@ public class QuizServer extends NanoHTTPD {
     enum phaseHolder { LOBBY, QUESTION, REVEAL, FINAL }
 
     public QuizServer(int port, File dbFile) throws IOException {
+        this(port, dbFile, null);
+    }
+
+    public QuizServer(int port, File dbFile, AssetProvider assets) throws IOException {
         super(port);
         this.dbFile = dbFile;
+        this.assets = assets;
         load();
         seedIfEmpty();
     }
@@ -536,9 +546,29 @@ public class QuizServer extends NanoHTTPD {
     // ---------- HTTP ----------
     private Response resp(int status, String mime, String body) {
         Response r = newFixedLengthResponse(status == 204 ? Response.Status.NO_CONTENT : statusCode(status), mime, body == null ? "" : body);
+        addCors(r);
+        return r;
+    }
+    private void addCors(Response r) {
         r.addHeader("Access-Control-Allow-Origin", "*");
         r.addHeader("Access-Control-Allow-Headers", "Content-Type");
         r.addHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
+    }
+    private Response serveStatic(String uri) {
+        if (assets == null) return null;
+        String rel = "/".equals(uri) ? "index.html" : uri.substring(1);
+        if (rel.contains("..")) return null;
+        byte[] data = assets.read(rel);
+        if (data == null && !rel.contains(".")) data = assets.read("index.html");
+        if (data == null) return null;
+        String mime = (rel.endsWith(".html") || !rel.contains(".")) ? "text/html"
+            : rel.endsWith(".js") ? "application/javascript"
+            : rel.endsWith(".css") ? "text/css"
+            : rel.endsWith(".json") || rel.endsWith(".map") ? "application/json"
+            : rel.endsWith(".png") ? "image/png"
+            : rel.endsWith(".svg") ? "image/svg+xml" : "application/octet-stream";
+        Response r = newFixedLengthResponse(Response.Status.OK, mime, new ByteArrayInputStream(data), data.length);
+        addCors(r);
         return r;
     }
     private Response.Status statusCode(int code) {
@@ -616,6 +646,10 @@ public class QuizServer extends NanoHTTPD {
             String method = session.getMethod().name();
             String uri = session.getUri();
             if ("OPTIONS".equals(method)) return resp(204, "text/plain", "");
+            if ("GET".equals(method) && !uri.startsWith("/api/")) {
+                Response stat = serveStatic(uri);
+                if (stat != null) return stat;
+            }
             String bodyText = ("POST".equals(method) || "PUT".equals(method)) ? readBody(session) : "";
             JSONObject body = new JSONObject();
             if (!bodyText.trim().isEmpty()) { try { body = new JSONObject(bodyText); } catch (JSONException ignored) {} }

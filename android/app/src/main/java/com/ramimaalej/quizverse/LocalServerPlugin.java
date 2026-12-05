@@ -9,7 +9,9 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.InputStream;
 
 /**
  * Capacitor plugin that runs the embedded Quizverse HTTP server on the phone.
@@ -54,7 +56,15 @@ public class LocalServerPlugin extends Plugin {
             if (server == null) {
                 try {
                     File dbFile = new File(getContext().getFilesDir(), "quizverse-phone.json");
-                    server = new QuizServer(port, dbFile);
+                    server = new QuizServer(port, dbFile, rel -> {
+                        try (InputStream in = getContext().getAssets().open("public/" + rel)) {
+                            ByteArrayOutputStream out = new ByteArrayOutputStream();
+                            byte[] buf = new byte[8192];
+                            int n;
+                            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                            return out.toByteArray();
+                        } catch (Exception e) { return null; }
+                    });
                     server.start();
                     acquireWakeLock();
                 } catch (Exception e) {
