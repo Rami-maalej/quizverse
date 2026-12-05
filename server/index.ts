@@ -231,53 +231,134 @@ function next(g: Game) {
 const hostGame = (s: Socket) => [...games.values()].find(g => g.hostSid === s.id)
 const playerOf = (s: Socket) => { for (const g of games.values()) for (const p of g.players.values()) if (p.sid === s.id) return { g, p } }
 
+function viewFor(g: Game, role: 'host' | 'player', p?: Player) {
+  const b = view(g)
+  if (role === 'host') return { ...b, role: 'host' as const }
+  const rank = b.players.findIndex(x => x.name === p!.name) + 1
+  return { ...b, role: 'player' as const, me: { name: p!.name, avatar: p!.avatar ?? 0, score: p!.score, rank, answered: p!.answer?.choice ?? null, correct: p!.correct, gained: p!.gained, streak: p!.streak } }
+}
+function createGame(quizId: number, sid: string): { g: Game } | { error: string } {
+  const row = db.prepare('select id,title,mode,questions from quizzes where id=?').get(quizId) as any
+  if (!row) return { error: 'Quiz not found' }
+  let pin = pinGen(); while (games.has(pin)) pin = pinGen()
+  const g: Game = { pin, quizId: row.id, title: row.title, mode: (row.mode ?? 'speed') as Mode, qs: JSON.parse(row.questions), hostToken: nanoid(16), hostSid: sid, players: new Map(), phase: 'lobby', qi: -1, endsAt: 0 }
+  games.set(pin, g); push(g)
+  return { g }
+}
+function joinGame(data: { pin: string; name: string; avatar: number }, sid: string): { g: Game; p: Player } | { error: string } {
+  const g = games.get(data.pin)
+  if (!g) return { error: 'No game with that PIN.' }
+  if (g.phase !== 'lobby') return { error: 'That game has already started.' }
+  if ([...g.players.values()].some(p => p.name.toLowerCase() === data.name.toLowerCase())) return { error: 'That name is taken. Pick another.' }
+  const p: Player = { token: nanoid(16), name: data.name, avatar: data.avatar, sid, online: true, score: 0, streak: 0, gained: 0 }
+  g.players.set(p.token, p); push(g)
+  return { g, p }
+}
+function resumeGame(role: 'host' | 'player', pin: string, token: string, sid: string): { g: Game; p?: Player } | { error: 'gone' } {
+  const g = games.get(pin)
+  if (!g) return { error: 'gone' }
+  if (role === 'host') { if (g.hostToken !== token) return { error: 'gone' }; g.hostSid = sid }
+  else { const p = g.players.get(token); if (!p) return { error: 'gone' }; p.sid = sid; p.online = true; push(g); return { g, p } }
+  push(g)
+  return { g }
+}
+function answerGame(g: Game, p: Player, choice?: number, typed?: string): void {
+  if (g.phase !== 'question' || p.answer || (g.endsAt !== 0 && Date.now() > g.endsAt + 300)) return
+  const q = normalizeQuestion(g.qs[g.qi])
+  if (choice != null && choice >= q.options.length) return
+  if (q.type === 'type' && !typed?.trim()) return
+  if (q.type !== 'type' && q.type !== 'poll' && choice == null) return
+  const left = g.endsAt === 0 ? 1 : Math.max(0, g.endsAt - Date.now()) / (q.limit * 1000)
+  const correct = q.type === 'poll' ? false
+    : q.type === 'type' ? (typed ?? '').trim().toLowerCase() === (q.typedAnswer ?? '').trim().toLowerCase()
+    : choice === q.correct
+  const pts = scoreAnswer(q, correct, left, p.streak, g.mode)
+  p.answer = { choice: choice ?? -1, typed, pts, correct }
+  push(g)
+  if ([...g.players.values()].every(x => x.answer)) reveal(g)
+}
+const AnswerPayload = z.object({ choice: z.number().int().min(0).max(3).optional(), typed: z.string().max(80).optional() })
+const JoinPayload = z.object({ pin: z.string().length(6), name: z.string().trim().min(1).max(20), avatar: z.number().int().min(0).max(19).default(0) })
+
+// Polling transport (used by the phone-hosted embedded server and LAN clients).
+app.get('/api/poll', (req, res) => {
+  const role = String(req.query.role ?? ''), pin = String(req.query.pin ?? ''), token = String(req.query.token ?? '')
+  const g = games.get(pin)
+  if (!g) return res.status(404).json({ error: 'gone' })
+  if (role === 'host') { if (g.hostToken !== token) return res.status(404).json({ error: 'gone' }); return res.json(viewFor(g, 'host')) }
+  const p = g.players.get(token)
+  if (!p) return res.status(404).json({ error: 'gone' })
+  p.online = true
+  return res.json(viewFor(g, 'player', p))
+})
+app.post('/api/action', (req, res) => {
+  const { event, payload, token } = (req.body ?? {}) as { event?: string; payload?: any; token?: string }
+  const data = payload ?? {}
+  if (event === 'host:create') {
+    const r = z.object({ quizId: z.number().int() }).safeParse(data)
+    if (!r.success) return res.json({ error: 'Quiz not found' })
+    const created = createGame(r.data.quizId, `poll:${nanoid(8)}`)
+    if ('error' in created) return res.json({ error: created.error })
+    return res.json({ pin: created.g.pin, token: created.g.hostToken })
+  }
+  if (event === 'player:join') {
+    const r = JoinPayload.safeParse(data)
+    if (!r.success) return res.json({ error: 'Enter a 6-digit PIN, a name up to 20 characters, and an avatar from 0 to 19.' })
+    const joined = joinGame(r.data, `poll:${nanoid(8)}`)
+    if ('error' in joined) return res.json({ error: joined.error })
+    return res.json({ pin: joined.g.pin, token: joined.p.token })
+  }
+  if (event === 'resume') {
+    const r = z.object({ role: z.enum(['host', 'player']), pin: z.string(), token: z.string() }).safeParse(data)
+    if (!r.success) return res.json({ error: 'gone' })
+    const x = resumeGame(r.data.role, r.data.pin, r.data.token, `poll:${nanoid(8)}`)
+    if ('error' in x) return res.json({ error: 'gone' })
+    return res.json({ ok: true })
+  }
+  if (event === 'host:next' || event === 'host:skip') {
+    const g = [...games.values()].find(x => x.hostToken === token)
+    if (g) event === 'host:next' ? next(g) : reveal(g)
+    return res.json({ ok: true })
+  }
+  if (event === 'player:answer') {
+    const r = AnswerPayload.safeParse(data)
+    if (r.success && token) {
+      for (const g of games.values()) { const p = g.players.get(token); if (p) { answerGame(g, p, r.data.choice, r.data.typed); break } }
+    }
+    return res.json({ ok: true })
+  }
+  return res.status(400).json({ error: 'Unknown event' })
+})
+
 io.on('connection', socket => {
   socket.on('host:create', (raw, ack) => {
     const r = z.object({ quizId: z.number().int() }).safeParse(raw)
-    const row = r.success ? (db.prepare('select id,title,mode,questions from quizzes where id=?').get(r.data.quizId) as any) : undefined
-    if (!row) return ack?.({ error: 'Quiz not found' })
-    let pin = pinGen(); while (games.has(pin)) pin = pinGen()
-    const g: Game = { pin, quizId: row.id, title: row.title, mode: (row.mode ?? 'speed') as Mode, qs: JSON.parse(row.questions), hostToken: nanoid(16), hostSid: socket.id, players: new Map(), phase: 'lobby', qi: -1, endsAt: 0 }
-    games.set(pin, g)
-    ack?.({ pin, token: g.hostToken }); push(g)
+    if (!r.success) return ack?.({ error: 'Quiz not found' })
+    const created = createGame(r.data.quizId, socket.id)
+    if ('error' in created) return ack?.({ error: created.error })
+    ack?.({ pin: created.g.pin, token: created.g.hostToken })
   })
   socket.on('player:join', (raw, ack) => {
-    const r = z.object({ pin: z.string().length(6), name: z.string().trim().min(1).max(20), avatar: z.number().int().min(0).max(19).default(0) }).safeParse(raw)
+    const r = JoinPayload.safeParse(raw)
     if (!r.success) return ack?.({ error: 'Enter a 6-digit PIN, a name up to 20 characters, and an avatar from 0 to 19.' })
-    const g = games.get(r.data.pin)
-    if (!g) return ack?.({ error: 'No game with that PIN.' })
-    if (g.phase !== 'lobby') return ack?.({ error: 'That game has already started.' })
-    if ([...g.players.values()].some(p => p.name.toLowerCase() === r.data.name.toLowerCase())) return ack?.({ error: 'That name is taken. Pick another.' })
-    const p: Player = { token: nanoid(16), name: r.data.name, avatar: r.data.avatar, sid: socket.id, online: true, score: 0, streak: 0, gained: 0 }
-    g.players.set(p.token, p)
-    ack?.({ pin: g.pin, token: p.token }); push(g)
+    const joined = joinGame(r.data, socket.id)
+    if ('error' in joined) return ack?.({ error: joined.error })
+    ack?.({ pin: joined.g.pin, token: joined.p.token })
   })
   socket.on('resume', (raw, ack) => {
     const r = z.object({ role: z.enum(['host', 'player']), pin: z.string(), token: z.string() }).safeParse(raw)
-    const g = r.success ? games.get(r.data.pin) : undefined
-    if (!r.success || !g) return ack?.({ error: 'gone' })
-    if (r.data.role === 'host') { if (g.hostToken !== r.data.token) return ack?.({ error: 'gone' }); g.hostSid = socket.id }
-    else { const p = g.players.get(r.data.token); if (!p) return ack?.({ error: 'gone' }); p.sid = socket.id; p.online = true }
-    ack?.({ ok: true }); push(g)
+    if (!r.success) return ack?.({ error: 'gone' })
+    const x = resumeGame(r.data.role, r.data.pin, r.data.token, socket.id)
+    if ('error' in x) return ack?.({ error: 'gone' })
+    ack?.({ ok: true })
   })
   socket.on('host:next', () => { const g = hostGame(socket); if (g) next(g) })
   socket.on('host:skip', () => { const g = hostGame(socket); if (g) reveal(g) })
   socket.on('player:answer', raw => {
-    const r = z.object({ choice: z.number().int().min(0).max(3).optional(), typed: z.string().max(80).optional() }).safeParse(raw)
+    const r = AnswerPayload.safeParse(raw)
     const x = playerOf(socket)
-    if (!r.success || !x || x.g.phase !== 'question' || x.p.answer || (x.g.endsAt !== 0 && Date.now() > x.g.endsAt + 300)) return
-    const q = normalizeQuestion(x.g.qs[x.g.qi])
-    if (r.data.choice != null && r.data.choice >= q.options.length) return
-    if (q.type === 'type' && !r.data.typed?.trim()) return
-    if (q.type !== 'type' && q.type !== 'poll' && r.data.choice == null) return
-    const left = x.g.endsAt === 0 ? 1 : Math.max(0, x.g.endsAt - Date.now()) / (q.limit * 1000)
-    const correct = q.type === 'poll' ? false
-      : q.type === 'type' ? (r.data.typed ?? '').trim().toLowerCase() === (q.typedAnswer ?? '').trim().toLowerCase()
-      : r.data.choice === q.correct
-    const pts = scoreAnswer(q, correct, left, x.p.streak, x.g.mode)
-    x.p.answer = { choice: r.data.choice ?? -1, typed: r.data.typed, pts, correct }
-    push(x.g)
-    if ([...x.g.players.values()].every(p => p.answer)) reveal(x.g)
+    if (!r.success || !x) return
+    answerGame(x.g, x.p, r.data.choice, r.data.typed)
   })
   socket.on('disconnect', () => { const x = playerOf(socket); if (x) { x.p.online = false; push(x.g) } })
 })

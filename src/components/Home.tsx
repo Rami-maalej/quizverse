@@ -1,7 +1,10 @@
+import { useEffect } from 'react'
 import { motion } from 'framer-motion'
+import { ensureLocalServer } from '../nativeServer'
 import { Btn, Shell, SHAPES } from './ui'
 
 export function Home() {
+  useEffect(() => { void ensureLocalServer() }, [])
   return (
     <Shell>
       <div className="m-auto w-full max-w-2xl text-center">

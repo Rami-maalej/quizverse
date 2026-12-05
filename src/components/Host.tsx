@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { QRCodeSVG } from 'qrcode.react'
 import { Crown, Pencil, Play as PlayIcon, Plus, SkipForward, Trash2, Trophy, Users, Wifi, WifiOff } from 'lucide-react'
 import { api, apiBase, clearSession, loadProfessor, saveProfessor, saveSession, socket, useCountdown, useGame } from '../lib'
+import { ensureLocalServer } from '../nativeServer'
 import { AnswerCard, Btn, Leaderboard, Podium, Shell, TimerBar } from './ui'
 import { QuizEditor } from './QuizEditor'
 import { Reports } from './Reports'
@@ -21,6 +22,7 @@ export function Host() {
 
   const refresh = () => api<QuizSummary[]>('/api/quizzes').then(setQuizzes).catch(() => setUp(false))
   useEffect(() => {
+    void ensureLocalServer()
     refresh()
     api<{ addresses: string[] }>('/api/info').then(i => { setIps(i.addresses); setUp(true) }).catch(() => setUp(false))
   }, [])

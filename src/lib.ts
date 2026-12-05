@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { io } from 'socket.io-client'
 import type { GameState, Mode, Question } from './types'
 
 const HOST_KEY = 'qv_host'
@@ -21,7 +20,91 @@ export function apiBase(): string {
   return loadHost().replace(/\/+$/, '')
 }
 
-export const socket = typeof window === 'undefined' ? (null as never) : io(apiBase(), { transports: ['websocket'] })
+type Handler = (arg?: any) => void
+type Credentials = { role: 'host' | 'player'; pin: string; token: string }
+
+/**
+ * Minimal socket-compatible transport over HTTP polling.
+ * Works against the PC server and the phone-embedded server alike:
+ * actions are POSTed to /api/action, state is polled from /api/poll.
+ */
+class PollingSocket {
+  connected = false
+  private handlers = new Map<string, Set<Handler>>()
+  private credentials: Credentials | null = null
+  private ticking = false
+  private lastStateJson = ''
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      setInterval(() => void this.tick(), 600)
+      void this.tick()
+    }
+  }
+
+  on(event: string, cb: Handler): this {
+    if (!this.handlers.has(event)) this.handlers.set(event, new Set())
+    this.handlers.get(event)!.add(cb)
+    return this
+  }
+  off(event: string, cb?: Handler): this {
+    const set = this.handlers.get(event)
+    if (set) { if (cb) set.delete(cb); else set.clear() }
+    return this
+  }
+  private fire(event: string, arg?: any): void {
+    this.handlers.get(event)?.forEach(cb => { try { cb(arg) } catch { /* handler error */ } })
+  }
+
+  private async tick(): Promise<void> {
+    if (this.ticking) return
+    this.ticking = true
+    try {
+      const info = await fetch(apiBase() + '/api/info', { signal: AbortSignal.timeout(2500) }).catch(() => null)
+      const ok = !!info?.ok
+      if (ok && !this.connected) { this.connected = true; this.fire('connect') }
+      if (!ok && this.connected) { this.connected = false; this.fire('disconnect') }
+      if (this.connected && this.credentials) await this.pollOnce()
+    } catch { /* keep retrying */ } finally { this.ticking = false }
+  }
+
+  private async pollOnce(): Promise<void> {
+    const c = this.credentials
+    if (!c) return
+    try {
+      const sep = `/api/poll?role=${encodeURIComponent(c.role)}&pin=${encodeURIComponent(c.pin)}&token=${encodeURIComponent(c.token)}`
+      const r = await fetch(apiBase() + sep, { signal: AbortSignal.timeout(2500) })
+      if (!r.ok) return
+      const text = await r.text()
+      if (text !== this.lastStateJson) { this.lastStateJson = text; this.fire('state', JSON.parse(text)) }
+    } catch { /* transient */ }
+  }
+
+  async emit(event: string, payload?: unknown, ack?: (r: any) => void): Promise<void> {
+    const body: Record<string, unknown> = { event, payload: payload ?? {} }
+    if (this.credentials) { body.token = this.credentials.token; body.pin = this.credentials.pin; body.role = this.credentials.role }
+    let data: any = { ok: true }
+    try {
+      const r = await fetch(apiBase() + '/api/action', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
+      })
+      data = await r.json().catch(() => ({ ok: true }))
+    } catch { data = { error: 'unreachable' } }
+
+    if (event === 'host:create' && data?.pin && data?.token) this.credentials = { role: 'host', pin: data.pin, token: data.token }
+    if (event === 'player:join' && data?.pin && data?.token) this.credentials = { role: 'player', pin: data.pin, token: data.token }
+    if (event === 'resume' && payload && typeof payload === 'object') {
+      const p = payload as Credentials
+      if (!data?.error) this.credentials = { role: p.role, pin: p.pin, token: p.token }
+    }
+    if (data?.error === 'gone') this.credentials = null
+    ack?.(data)
+    if (this.credentials) { this.lastStateJson = ''; void this.pollOnce() }
+  }
+}
+
+export const socket: PollingSocket = new PollingSocket()
 const KEY = 'qv_session'
 const PROF_KEY = 'qv_professor'
 const AVATAR_KEY = 'qv_avatar'
