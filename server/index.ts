@@ -69,6 +69,15 @@ type Game = { pin: string; quizId: number; title: string; mode: Mode; qs: Q[]; h
 const games = new Map<string, Game>()
 
 const app = express()
+// LAN clients (browser tabs and the Capacitor WebView at localhost) call this
+// server from a different origin, so allow them explicitly.
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS')
+  if (req.method === 'OPTIONS') return res.sendStatus(204)
+  next()
+})
 app.use(express.json({ limit: '1mb' }))
 const server = http.createServer(app)
 const io = new Server(server, { cors: { origin: true }, pingInterval: 5000, pingTimeout: 8000 })
