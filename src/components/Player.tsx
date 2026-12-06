@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, Check, Clock, Crown, X } from 'lucide-react'
-import { clearSession, hostFromQr, loadAvatar, pinFromQr, saveAvatar, saveHost, saveSession, socket, useCountdown, useGame } from '../lib'
+import { clearSession, hostFromLocation, hostFromQr, loadAvatar, pinFromQr, saveAvatar, saveHost, saveSession, socket, useCountdown, useGame } from '../lib'
 import { AVATARS, PixelAvatar } from '../avatars'
 import { Btn, Leaderboard, PlayerAnswerButton, Podium, Shell, TimerBar } from './ui'
 import type { GameState } from '../types'
@@ -11,6 +11,10 @@ export function Join() {
   useEffect(() => {
     const h = new URLSearchParams(location.search).get('host')
     if (h) saveHost(h)
+    else {
+      const fromPage = hostFromLocation(location.origin, location.hostname)
+      if (fromPage) saveHost(fromPage)
+    }
   }, [])
   const [name, setName] = useState('')
   const [avatar, setAvatar] = useState(loadAvatar)

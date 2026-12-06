@@ -4,8 +4,26 @@ import type { GameState, Mode, Question } from './types'
 const HOST_KEY = 'qv_host'
 const DEFAULT_HOST = 'http://192.168.0.143:4000'
 
+/** If the page itself was served by a LAN host (phone server), that origin IS the game server. */
+export function hostFromLocation(origin: string, hostname: string): string | null {
+  try {
+    const u = new URL(origin)
+    if (!/^https?:$/.test(u.protocol)) return null
+    if (['localhost', '127.0.0.1', '::1'].includes(hostname)) return null
+    return u.origin
+  } catch { return null }
+}
+
 export function loadHost(): string {
-  try { return localStorage.getItem(HOST_KEY)?.trim() || DEFAULT_HOST } catch { return DEFAULT_HOST }
+  try {
+    const saved = localStorage.getItem(HOST_KEY)?.trim()
+    if (saved) return saved
+  } catch { /* storage disabled */ }
+  if (typeof window !== 'undefined') {
+    const fromPage = hostFromLocation(window.location.origin, window.location.hostname)
+    if (fromPage) return fromPage
+  }
+  return DEFAULT_HOST
 }
 export function saveHost(value: string): void {
   try { localStorage.setItem(HOST_KEY, value.trim()) } catch { /* storage disabled */ }

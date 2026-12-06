@@ -10,6 +10,14 @@ test('pinFromQr extracts a 6-digit PIN from QR payloads', async () => {
   assert.equal(pinFromQr('12345'), null)
 })
 
+test('hostFromLocation uses the serving origin for LAN pages only', async () => {
+  const { hostFromLocation } = await import('../src/lib.ts')
+  assert.equal(hostFromLocation('http://192.168.1.50:4000', '192.168.1.50'), 'http://192.168.1.50:4000')
+  assert.equal(hostFromLocation('http://localhost:4000', 'localhost'), null)
+  assert.equal(hostFromLocation('http://127.0.0.1:4000', '127.0.0.1'), null)
+  assert.equal(hostFromLocation('capacitor://localhost', 'localhost'), null)
+})
+
 test('professor name is stored locally with a safe default', async () => {
   const store = new Map<string, string>()
   Object.defineProperty(globalThis, 'localStorage', {

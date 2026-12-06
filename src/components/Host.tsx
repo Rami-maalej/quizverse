@@ -101,7 +101,7 @@ export function Host() {
                 <p className="text-xs font-semibold text-ink/50">Same Wi-Fi required — keep this app open while hosting.</p>
                 <span className="mt-7 block text-sm font-extrabold uppercase tracking-widest text-ink/50">Game PIN</span>
                 <p className="my-2 text-6xl font-black tracking-[0.18em] sm:text-7xl">{s.pin}</p>
-                <div className="mx-auto mt-4 inline-block rounded-2xl bg-white p-3 ring-2 ring-silver"><QRCodeSVG value={`${base}/join?pin=${s.pin}`} size={180} /></div>
+                <div className="mx-auto mt-4 inline-block rounded-2xl bg-white p-3 ring-2 ring-silver"><QRCodeSVG value={`${base}/join?pin=${s.pin}&host=${encodeURIComponent(base)}`} size={180} /></div>
                 {!ips.length && <p className="mt-3 text-sm font-bold text-triangle">No Wi-Fi address found. Connect to a network and reload.</p>}
                 {ips.length > 1 && <p className="mt-3 text-xs text-ink/50">Other addresses: {ips.slice(1).join(', ')}</p>}
               </div>
