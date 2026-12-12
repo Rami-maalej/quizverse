@@ -4,25 +4,40 @@ import type { GameState, Mode, Question } from './types'
 const HOST_KEY = 'qv_host'
 const DEFAULT_HOST = 'http://192.168.0.143:4000'
 
-/** If the page itself was served by a LAN host (phone server), that origin IS the game server. */
+/** Loopback, LAN and mDNS names are machines that can serve the game themselves. */
+function isLocalHostname(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  return h === 'localhost' || h === '::1' || h === '0.0.0.0'
+    || /^127\./.test(h)
+    || /^10\./.test(h)
+    || /^192\.168\./.test(h)
+    || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+    || /\.local$/.test(h)
+}
+
+/**
+ * If the page itself was served by a local game server (PC on localhost, or a phone
+ * on the LAN), that origin IS the game server — no hardcoded address needed.
+ * Static hosting (Vercel, GitHub Pages) is not local, so a saved/QR host is used instead.
+ */
 export function hostFromLocation(origin: string, hostname: string): string | null {
   try {
     const u = new URL(origin)
     if (!/^https?:$/.test(u.protocol)) return null
-    if (['localhost', '127.0.0.1', '::1'].includes(hostname)) return null
+    if (!isLocalHostname(hostname)) return null
     return u.origin
   } catch { return null }
 }
 
 export function loadHost(): string {
-  try {
-    const saved = localStorage.getItem(HOST_KEY)?.trim()
-    if (saved) return saved
-  } catch { /* storage disabled */ }
   if (typeof window !== 'undefined') {
     const fromPage = hostFromLocation(window.location.origin, window.location.hostname)
     if (fromPage) return fromPage
   }
+  try {
+    const saved = localStorage.getItem(HOST_KEY)?.trim()
+    if (saved) return saved
+  } catch { /* storage disabled */ }
   return DEFAULT_HOST
 }
 export function saveHost(value: string): void {

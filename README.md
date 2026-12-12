@@ -1,19 +1,46 @@
 # Quizverse 3D
 
-LAN multiplayer quiz. Needs Node 22.13+ (uses the built-in node:sqlite, no native modules to compile).
+LAN multiplayer quiz that **runs its own server on the professor's phone**. No PC, no
+cloud, no accounts: open the app, host, and students scan the QR from any phone or
+computer on the same Wi-Fi.
+
+<p align="center">
+  <a href="https://github.com/Rami-maalej/quizverse/releases/latest/download/Quizverse.apk">
+    <img src="docs/screenshots/06-lobby.png" width="240" alt="Host lobby with QR code" />
+  </a>
+</p>
+
+<p align="center">
+  <b><a href="https://github.com/Rami-maalej/quizverse/releases/latest/download/Quizverse.apk">Download the Android APK</a></b>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Rami-maalej/quizverse/releases">All releases</a>
+</p>
+
+## Download & install
+
+1. Open the [APK download link](https://github.com/Rami-maalej/quizverse/releases/latest/download/Quizverse.apk)
+   on the phone that will host the quiz.
+2. Allow installs from your browser when Android asks ("Install unknown apps").
+3. Connect the phone to the Wi-Fi (or hotspot) the students will use.
+4. Open Quizverse → **Host a game** → **Play**. The lobby shows the PIN and a QR code;
+   keep the app open while the game runs.
+
+Students install nothing: they scan the QR (or type the shown URL) and play in the
+browser. The phone serves the game server *and* the web app, so a laptop on the same
+Wi-Fi can join the same way. If a device cannot connect, the Wi-Fi is blocking
+device-to-device traffic (guest networks / AP isolation) — use the phone's hotspot.
 
 ## Screenshots
 
-| Home | Host quiz library |
-| --- | --- |
-| ![Quizverse home](docs/screenshots/01-home.png) | ![Host quiz library](docs/screenshots/02-host-quizzes.png) |
+| Host lobby (QR + PIN) | Your quizzes | Join (pick an avatar) |
+| --- | --- | --- |
+| ![Host lobby](docs/screenshots/06-lobby.png) | ![Host quiz library](docs/screenshots/02-host.png) | ![Join screen](docs/screenshots/03-join.png) |
 
-| Join (pick an avatar, scan QR) | Reports |
-| --- | --- |
-| ![Join screen](docs/screenshots/03-join-avatars.png) | ![Game reports](docs/screenshots/05-reports.png) |
+| Home | CSV import editor | Game reports |
+| --- | --- | --- |
+| ![Quizverse home](docs/screenshots/01-home.png) | ![CSV import editor](docs/screenshots/04-csv-editor.png) | ![Game reports](docs/screenshots/05-reports.png) |
 
-**CSV import** — a Kahoot spreadsheet becomes editable question cards instantly:
-![CSV import editor](docs/screenshots/04-csv-import-editor.png)
+A Kahoot spreadsheet becomes editable question cards instantly (CSV import/export).
 
 ## Run
 
